@@ -1,0 +1,570 @@
+# Sway config, ported from ~/.config/i3/config
+#
+# IMPORTANT: this file existing is what stops sway falling back to
+# ~/.config/i3/config. That fallback broke the xdg-desktop-portal stack,
+# because /etc/sway/config.d/50-systemd-user.conf never got included.
+# See "Window Manager Setup" in ~/DESKTOP.md.
+
+set $mod Mod4
+
+### Environment for systemd user services and D-Bus activation.
+### MUST stay first: xdg-desktop-portal-gtk exits with "cannot open display"
+### if it is activated before WAYLAND_DISPLAY is in the systemd/dbus env.
+exec_always systemctl --user import-environment DISPLAY WAYLAND_DISPLAY SWAYSOCK XDG_CURRENT_DESKTOP
+exec_always hash dbus-update-activation-environment 2>/dev/null && \
+        dbus-update-activation-environment --systemd DISPLAY WAYLAND_DISPLAY SWAYSOCK XDG_CURRENT_DESKTOP
+
+# Pango parses everything after `pango:` as one font description. Quotes are
+# not syntax there and a stray family word is taken as part of the name: the
+# previous value asked for '"CaskaydiaCove Nerd Font Mono" Mono', which does
+# not exist, so fontconfig silently fell back to Noto Sans. Verify any change
+# with `fc-match '<family>'`.
+#
+# Title bars only, since the swaybar block that shared this is now commented
+# out - waybar's font lives in its own style.css.
+font pango:CaskaydiaCove Nerd Font Mono 12
+
+# i3's `title_window_icon` has no sway equivalent (sway draws no window icons).
+#for_window [all] title_window_icon padding 1px
+
+# Repeating this workspace number jumps back to the previous workspace
+workspace_auto_back_and_forth yes
+
+# Use Mouse+$mod to drag floating windows to their wanted position
+floating_modifier $mod
+
+# Keyboard layout. sway defaults every keyboard to us and does not read
+# /etc/default/keyboard, so the built-in GB keyboard was typing us.
+# Set by device identifier ON PURPOSE: `input type:keyboard xkb_layout gb`
+# would also capture waynergy's wlr_virtual_keyboard_v1 and override the
+# us keymap that decodes scancodes from the Windows server, breaking
+# remote input. Keep this scoped to the one physical device.
+# `swaymsg -t get_inputs` lists identifiers.
+input "1:1:AT_Translated_Set_2_keyboard" xkb_layout gb
+
+# Touchpad. Sway applies no touchpad defaults at all, so without this there is
+# no tap-to-click, no natural scrolling and no disable-while-typing.
+# `type:touchpad` rather than the device id so it survives new hardware; unlike
+# `type:keyboard` this cannot catch waynergy's virtual device, which registers
+# as a pointer.
+input type:touchpad {
+    tap enabled
+    natural_scroll enabled
+    dwt enabled
+    middle_emulation enabled
+    click_method clickfinger
+    scroll_method two_finger
+}
+
+# Cursor. Nothing sets this by default, so you get the fallback theme at the
+# fallback size - noticeably small on a 4K output, and XWayland apps disagree
+# with native ones unless it is set explicitly here.
+seat seat0 xcursor_theme Adwaita 24
+
+# Window rules. There were none, so every settings dialog tiled into the
+# layout. `class` matches XWayland, `app_id` native wayland - hence both.
+for_window [app_id="pavucontrol"] floating enable, resize set 900 600
+for_window [app_id="blueman-manager"] floating enable, resize set 800 600
+for_window [app_id="nm-connection-editor"] floating enable, resize set 800 600
+for_window [app_id="gsimplecal"] floating enable
+# btop needs at least 80x24 CHARACTERS. Float it, but set no pixel size:
+# foot runs dpi-aware, so cells are ~16x34px on this panel and a window
+# that looks generous in pixels is only 67x21 chars. The launch uses
+# --window-size-chars, the DPI-independent unit; a `resize set` here
+# overrides it and is what broke this.
+for_window [app_id="btop"] floating enable
+# waybar's click popups (docker ps, apt list). Same character-sizing rule as
+# btop above: they launch with --window-size-chars, so deliberately NO
+# `resize set` here - it would override the sizing and squash the columns.
+for_window [app_id="waybar-popup"] floating enable
+
+# Sublime Text keeps its title bar. With several windows open the title is the
+# only thing distinguishing them at a glance - waybar's centre module shows the
+# *focused* window's title, which is exactly the one you already know. The
+# explicit `2` matches default_border so the edge does not change thickness
+# when focus moves between a Sublime window and anything else.
+#
+# class= as well as app_id= in case it is ever run under XWayland, matching how
+# the floating rules above are paired.
+for_window [app_id="sublime_text"] border normal 2
+for_window [class="Sublime_text"] border normal 2
+for_window [app_id="org.gnome.Nautilus"] floating enable, resize set 1000 700
+for_window [class="Pavucontrol"] floating enable
+for_window [class="Blueman-manager"] floating enable
+for_window [class="Nm-connection-editor"] floating enable
+for_window [window_role="pop-up|bubble|dialog|menu|task_dialog"] floating enable
+# window_type takes an enum, not a regex (unlike window_role), so these
+# cannot be collapsed into one alternation.
+for_window [window_type="dialog"] floating enable
+for_window [window_type="menu"] floating enable
+for_window [window_type="splash"] floating enable
+
+# start a terminal
+bindsym $mod+g exec wezterm
+
+# kill focused window
+bindsym $mod+Shift+Delete kill
+# Force quit: `kill` above only ASKS the window to close, and a hung app never
+# reads the request. This signals the window's process instead (SIGTERM, then
+# SIGKILL), after a confirm that names every window the process owns - one
+# wezterm process owns all wezterm windows. Deliberately awkward to press.
+bindsym Control+$mod+Shift+Delete exec --no-startup-id ~/bin/sway-force-quit
+
+# App launcher. fuzzel rather than i3-dmenu-desktop, which talks i3 IPC and
+# does not work under sway.
+#
+# $mod+t (dmenu_run via XWayland) was dropped in 2026-09. It listed all ~2400
+# executables on PATH, of which about five were things anyone would click: the
+# rest were CLI tools, one-off setup scripts, and the waybar-* module backends,
+# which misbehave when run without a terminal - `waybar-keyboard` streams JSON
+# forever. Everything user-facing has a .desktop entry (so it is here) or a
+# palette entry; a shell in $mod+g covers running something by name.
+bindsym $mod+d exec --no-startup-id fuzzel
+
+# Command palette: wifi / audio / clipboard / screenshots / displays / keys /
+# power, all behind one key instead of scattered bar clicks.
+bindsym $mod+BackSpace exec --no-startup-id ~/bin/fuzzel-menu
+bindsym $mod+Shift+v exec --no-startup-id ~/bin/fuzzel-clipboard
+# Images only, from the same history. Separate key because the mixed list is
+# mostly text and a screenshot is hard to spot in it - the entries render as
+# "[[ binary data 234 KiB png 1920x1080 ]]" with no thumbnail. $mod+u was the
+# scratchpad until 2026-09 and is free now that the scratchpad has $mod+t.
+bindsym $mod+u exec --no-startup-id ~/bin/fuzzel-clipboard --images
+# Clipboard image -> file, with the PATH left on the clipboard as text. For
+# Claude Code and anything else that wants a path: its Ctrl+V image handler is
+# macOS-only, so pasting an image into it on Linux does nothing at all.
+# Ctrl+ the image key, since it is the same picture going somewhere else.
+bindsym Control+$mod+u exec --no-startup-id ~/bin/clip-image-path
+bindsym $mod+Tab exec --no-startup-id ~/bin/fuzzel-windows
+bindsym $mod+e exec --no-startup-id ~/bin/fuzzel-emoji
+# yazi, the terminal file manager. $mod+Shift+e rather than $mod+e because the
+# emoji picker has that one; "e for explorer" keeps the pair together.
+# Nautilus stays installed for the GTK file-chooser portal, which yazi is not
+# a substitute for - it is the browsing tool, not the open/save dialog.
+bindsym $mod+Shift+e exec --no-startup-id ~/bin/yazi-term
+# Re-show the last dismissed notification (dunst keeps a history; without a
+# binding a missed notification is simply gone).
+bindsym $mod+n exec --no-startup-id dunstctl history-pop
+bindsym $mod+Shift+n exec --no-startup-id dunstctl close-all
+# Pin a floating window across all workspaces - a video call, a timer.
+# Moved off $mod+Shift+t in 2026-09 so the scratchpad could have that key and
+# keep show/send on one physical key. Rare enough that a pinky key is fine.
+bindsym $mod+Shift+z sticky toggle
+# Screenshot menu. PrtSc is bound too, but it is an awkward reach on the
+# Glove80; Shift+P for "print".
+bindsym $mod+Shift+p exec --no-startup-id ~/bin/fuzzel-screenshot
+
+# Scratchpad: a window parked off-layout that you summon and dismiss.
+# $mod+minus / $mod+Shift+minus is the i3 convention, but Shift+minus is
+# already volume-down here.
+#
+# Primary is $mod+t: under the Glove80's Colemak Mod-DH firmware that is the
+# left-hand home-row index key, the best position on the board, and the
+# scratchpad is the most-used thing that was sitting on a right-hand key. The
+# whole right hand (jluy / mneio / kh) is an awkward reach while $mod is held.
+#
+# $mod+u is kept as an alias rather than removed: it was the binding for years
+# and muscle memory outlives a config change. Both do the same thing.
+bindsym $mod+t scratchpad show
+bindsym $mod+Shift+t move scratchpad
+bindsym $mod+Shift+u move scratchpad
+# To take a window back OUT of the scratchpad: summon it with $mod+t, then
+# $mod+Shift+BackSpace (floating toggle) tiles it into the current workspace.
+# There is no separate "remove from scratchpad" command in sway.
+
+# change focus
+#bindsym $mod+n focus left
+bindsym $mod+s focus down
+bindsym $mod+f focus up
+#bindsym $mod+o focus right
+
+# alternatively, you can use the cursor keys:
+bindsym $mod+Left focus left
+bindsym $mod+Down focus down
+bindsym $mod+Up focus up
+bindsym $mod+Right focus right
+
+# move focused window
+#bindsym $mod+Shift+n move left
+bindsym $mod+Shift+s move down
+bindsym $mod+Shift+f move up
+#bindsym $mod+Shift+o move right
+
+# alternatively, you can use the cursor keys:
+bindsym $mod+Shift+Left move left
+bindsym $mod+Shift+Down move down
+bindsym $mod+Shift+Up move up
+bindsym $mod+Shift+Right move right
+
+bindsym $mod+Home move workspace to output left
+bindsym $mod+End move workspace to output right
+bindsym Control+$mod+s move workspace to output up
+bindsym Control+$mod+f move workspace to output down
+
+# split in horizontal orientation
+bindsym $mod+h split h
+
+# split in vertical orientation
+bindsym $mod+v split v
+
+# enter fullscreen mode for the focused container
+bindsym $mod+p fullscreen
+
+# change container layout (stacked, tabbed, toggle split)
+bindsym $mod+r layout stacking
+bindsym $mod+w layout tabbed
+bindsym $mod+b layout toggle split
+
+# toggle tiling / floating
+bindsym $mod+Shift+BackSpace floating toggle
+
+# change focus between tiling / floating windows.
+# On $mod+space (the i3/sway default for this) rather than $mod+BackSpace:
+# BackSpace is easier to reach on the Glove80, so the command palette has it.
+bindsym $mod+space focus mode_toggle
+
+# focus the parent container
+bindsym $mod+a focus parent
+
+# focus the child container
+bindsym $mod+c focus child
+
+# switch to workspace
+bindsym $mod+1 workspace 1
+bindsym $mod+2 workspace 2
+bindsym $mod+3 workspace 3
+bindsym $mod+4 workspace 4
+bindsym $mod+5 workspace 5
+bindsym $mod+6 workspace 6
+bindsym $mod+7 workspace 7
+bindsym $mod+8 workspace 8
+bindsym $mod+9 workspace 9
+bindsym $mod+0 workspace 10
+bindsym Control+$mod+1 workspace 11
+bindsym Control+$mod+2 workspace 12
+bindsym Control+$mod+3 workspace 13
+bindsym Control+$mod+4 workspace 14
+bindsym Control+$mod+5 workspace 15
+bindsym Control+$mod+6 workspace 16
+bindsym Control+$mod+7 workspace 17
+bindsym Control+$mod+8 workspace 18
+bindsym Control+$mod+9 workspace 19
+bindsym Control+$mod+0 workspace 20
+
+# move focused container to workspace
+bindsym $mod+Shift+1 move container to workspace 1
+bindsym $mod+Shift+2 move container to workspace 2
+bindsym $mod+Shift+3 move container to workspace 3
+bindsym $mod+Shift+4 move container to workspace 4
+bindsym $mod+Shift+5 move container to workspace 5
+bindsym $mod+Shift+6 move container to workspace 6
+bindsym $mod+Shift+7 move container to workspace 7
+bindsym $mod+Shift+8 move container to workspace 8
+bindsym $mod+Shift+9 move container to workspace 9
+bindsym $mod+Shift+0 move container to workspace 10
+bindsym Control+$mod+Shift+1 move container to workspace 11
+bindsym Control+$mod+Shift+2 move container to workspace 12
+bindsym Control+$mod+Shift+3 move container to workspace 13
+bindsym Control+$mod+Shift+4 move container to workspace 14
+bindsym Control+$mod+Shift+5 move container to workspace 15
+bindsym Control+$mod+Shift+6 move container to workspace 16
+bindsym Control+$mod+Shift+7 move container to workspace 17
+bindsym Control+$mod+Shift+8 move container to workspace 18
+bindsym Control+$mod+Shift+9 move container to workspace 19
+bindsym Control+$mod+Shift+0 move container to workspace 20
+
+# reload the configuration file
+bindsym $mod+Shift+c reload
+# i3's $mod+Shift+z "restart in place" is not ported: sway has no equivalent
+# (the compositor is the display server, so re-executing it would tear down
+# every client) and mapping it to reload just duplicated $mod+Shift+c.
+# exit sway
+# Power menu overlay (lock/logout/suspend/reboot/shutdown). No hibernate entry:
+# `loginctl can-hibernate` is "no" here (4G swap vs 14G RAM), so it would fall
+# through to a plain shutdown and lose the session.
+bindsym $mod+Shift+x exec wlogout -b 3
+
+# resize window (you can also use the mouse for that)
+mode "resize" {
+        # These bindings trigger as soon as you enter the resize mode
+
+        # Pressing left will shrink the window's width.
+        # Pressing right will grow the window's width.
+        # Pressing up will shrink the window's height.
+        # Pressing down will grow the window's height.
+        bindsym n resize shrink width 10 px or 10 ppt
+        bindsym e resize grow height 10 px or 10 ppt
+        bindsym i resize shrink height 10 px or 10 ppt
+        bindsym o resize grow width 10 px or 10 ppt
+
+        # same bindings, but for the arrow keys
+        bindsym Left resize shrink width 10 px or 10 ppt
+        bindsym Down resize grow height 10 px or 10 ppt
+        bindsym Up resize shrink height 10 px or 10 ppt
+        bindsym Right resize grow width 10 px or 10 ppt
+
+        # back to normal: Enter or Escape
+        bindsym Return mode "default"
+        bindsym Escape mode "default"
+}
+
+bindsym $mod+j mode "resize"
+
+# lock computer ctrl alt l  (i3lock -> swaylock)
+bindsym Control+mod1+l exec ~/bin/sway-lock
+bindsym Control+Shift+mod1+l exec ~/bin/sway-lock && systemctl suspend
+
+# screenshots (X11 had none; grim+slurp are the wayland pair)
+bindsym Print exec grim - | wl-copy
+bindsym Shift+Print exec grim -g "$(slurp)" - | wl-copy
+
+# Brightness and media keys (--locked so they work on the lock screen)
+bindsym --locked XF86MonBrightnessUp exec brightnessctl set 5%+
+bindsym --locked XF86MonBrightnessDown exec brightnessctl set 5%-
+bindsym --locked XF86AudioPlay exec playerctl play-pause
+bindsym --locked XF86AudioNext exec playerctl next
+bindsym --locked XF86AudioPrev exec playerctl previous
+
+
+# Colouring and Styling
+# xsetroot/compton are X11-only. sway composites itself and sets its own bg.
+exec_always --no-startup-id ~/bin/random_background.sh
+
+# color defines for zenburn styled i3
+#set $bg     #2c2c2e
+#set $fg     #9f9f9f
+#set $hi     #efef8f
+#set $ac     #a0afa0
+#set $tx     #040404
+#set $ia     #8f8f8f
+#set $be     #8faf9f
+#set $yw     #ccdc90
+#set $gn     #88b090
+#set $rd     #e89393
+# set some nice colors      border     background  text
+#client.focused              $ac        $ac         $tx
+#client.unfocused            $bg        $bg         $ia
+#client.focused_inactive     $bg        $bg         $ac
+#client.urgent               $rd        $rd         $tx
+
+# colors gentoo
+set $bg     #333333
+set $fg     #9f9f9f
+set $hi     #efef8f
+set $ac     #aaaaaa
+set $tx     #d7ff00
+set $ia     #666666
+set $gn     #88b090
+set $rd     #D11931
+# Window geometry.
+#
+# default_border pixel: no title bars, just a 2px edge. Affordable now that
+# waybar's centre module shows the focused window's title - the title bar had
+# become redundant chrome repeating what the bar already says.
+#
+# smart_gaps: a lone window on a workspace gets no gap, so a single maximised
+# terminal is not framed by dead space.
+default_border pixel 2
+# Floating windows match the tiled ones rather than keeping title bars. The
+# title bar was also the drag handle, but $mod+drag already moves a floating
+# window, so nothing is actually lost.
+default_floating_border pixel 2
+gaps inner 6
+smart_gaps on
+
+##client.focused #7a5ada #7a5ada #ffff00
+# Five arguments, not three: <border> <background> <text> <indicator>
+# <child_border>. `child_border` is the border drawn around the window itself -
+# i.e. what you actually see with `default_border pixel` - and when omitted it
+# silently inherits <background>. With three arguments the focused window drew
+# a BLACK child_border (#000000, the old titlebar background) and the unfocused
+# one #333333, so once title bars were dropped there was no visible focus
+# indicator at all on a dark wallpaper.
+#
+# #2c78bf is the same blue waybar uses for the focused workspace, so the two
+# "this has focus" signals match rather than being two unrelated colours.
+#
+# <indicator> is the 4th and was never set either: it marks the edge where the
+# next window will open in a tiled container.
+client.focused #2c78bf #000000 #9f9f9f #2c78bf #2c78bf
+client.unfocused #333333 #333333 #666666 #333333 #333333
+client.focused_inactive #45347b #45347b #aaaaaa #45347b #45347b
+client.urgent #D11931 #D11931 #ffffff #D11931 #D11931
+
+# colours arch linux
+# Important that vert/horiz blue is still apparent.
+# yellow
+##client.focused #ffff00 #ffff00 #0033ff
+# green
+#client.focused #99ff33 #99ff33 #0033ff
+# orange
+#client.focused_inactive #ff9900 #ff9900 #0044ff
+# purple
+#client.unfocused #7a5ada #7a5ada #ffff00
+# red
+#client.urgent #D11931 #D11931 #777777
+
+# colours freebsd
+#client.focused #990000 #990000 #ffffff
+#client.focused_inactive #666666 #666666 #ffffff
+#client.unfocused #333333 #333333 #ffffff
+#client.urgent #D11931 #D11931 #ffffff
+
+
+# swaybar with the rust status bar
+# Bar: waybar, not swaybar. The swaybar block below is kept, commented, as the
+# rollback - swaybar and i3status-rust both still work, nothing was deleted.
+#
+# Launched through a wrapper because exec_always re-runs on every reload and
+# waybar has no single-instance guard; the wrapper kills the old one and waits
+# for it to go before starting the new.
+exec_always --no-startup-id ~/bin/waybar-launch
+
+# bar {
+#     # apt install fonts-font-awesome (https://fontawesome.com/v4.7.0/assets/font-awesome-4.7.0.zip)
+#     # fc-list | grep awesome
+#     font pango:"CaskaydiaCove Nerd Font Mono", Mono 12, FontAwesome
+#     position bottom
+#     # Installed with `cargo install i3status-rs --features pipewire` (it is not
+#     # packaged for Ubuntu). The pipewire feature is what gives the privacy
+#     # block its mic/screen-share indicator. Explicit path because sway's PATH
+#     # has no ~/.cargo/bin. Reads .config/i3status-rust/config.toml
+#     status_command ~/.cargo/bin/i3status-rs
+#     colors {
+#         separator #666666
+#         background #222222
+#         statusline #dddddd
+#         focused_workspace #0088CC #0088CC #ffffff
+#         active_workspace #333333 #333333 #ffffff
+#         inactive_workspace #333333 #333333 #888888
+#         urgent_workspace #2f343a #900000 #ffffff
+#         #background          $bg
+#         #statusline          $fg
+#         #separator           $hi
+#         #focused_workspace   $gn        $bg        $ac
+#         #active_workspace    $gn        $ac        $tx
+#         #inactive_workspace  $bg        $bg        $ia
+#         #urgent_workspace    $rd        $bg        $ac
+#     }
+# }
+
+
+# Volume Control
+# waybar polls on its own, so the i3status SIGUSR1 refresh is dropped.
+bindsym --locked XF86AudioRaiseVolume exec --no-startup-id pactl set-sink-volume @DEFAULT_SINK@ -- +5%
+bindsym --locked XF86AudioLowerVolume exec --no-startup-id pactl set-sink-volume @DEFAULT_SINK@ -- -5%
+bindsym --locked XF86AudioMute exec --no-startup-id pactl set-sink-mute @DEFAULT_SINK@ -- toggle
+bindsym $mod+Shift+plus exec --no-startup-id pactl set-sink-volume @DEFAULT_SINK@ +3%
+bindsym $mod+Shift+minus exec --no-startup-id pactl set-sink-volume @DEFAULT_SINK@ -3%
+bindsym $mod+Shift+m exec --no-startup-id pactl set-sink-mute @DEFAULT_SINK@ -- toggle
+
+
+# workspace assignment
+# sway: [class=...] matches XWayland windows only, [app_id=...] matches native
+# wayland windows. Both are listed so it works either way round.
+# Use `swaymsg -t get_tree` to find the app_id / class of a running window.
+assign [class="^(?i)slack"] 1
+assign [app_id="^(?i)slack"] 1
+assign [class="^(?i)sublime_merge"] 4
+assign [app_id="^(?i)sublime_merge"] 4
+assign [class="^(?i)google-chrome"] 5
+assign [app_id="^(?i)google-chrome"] 5
+assign [class="^(?i)firefox"] 6
+assign [app_id="^(?i)firefox"] 6
+assign [class="(?i)tresorit"] 8
+assign [app_id="(?i)tresorit"] 8
+assign [class="(?i)deskflow"] 8
+assign [app_id="(?i)deskflow"] 8
+
+# Output names differ from xrandr under sway (no "-1" connector suffix):
+# xrandr eDP-1-1 -> sway eDP-1. Docked monitor names must be read off
+# `swaymsg -t get_outputs` while docked; see ~/bin/sway-outputs.
+set $laptopScreen eDP-1
+set $mainScreen DP-1
+set $rightScreen HDMI-A-1
+workspace 3 output $mainScreen
+workspace 4 output $mainScreen
+workspace 5 output $rightScreen
+workspace 6 output $rightScreen
+workspace 8 output $laptopScreen
+workspace 9 output $laptopScreen
+
+# Switch monitor layout. xrandr does not drive wayland outputs; these are
+# swaymsg reimplementations of the old ~/.screenlayout scripts.
+# 3 monitor laptopScreen - mainScreen - rightScreen
+bindsym $mod+y exec --no-startup-id "${HOME}/.screenlayout/main.sh"
+# 2 monitor leftExtraScreen - laptopScreen
+bindsym $mod+Shift+y exec --no-startup-id "${HOME}/.screenlayout/dual.sh"
+# Single screen
+bindsym Control+$mod+y exec --no-startup-id "${HOME}/.screenlayout/single.sh"
+
+#bindsym $mod+u exec true || notify-send noooo
+
+# Auto start programs. compton dropped: sway is its own compositor.
+# nm-applet removed: network-manager-applet is not installed, so this was a
+# dead exec inherited from the i3 config. Wifi is handled by a click action on
+# waybar network module (fuzzel-wifi / nm-connection-editor) instead of a tray daemon.
+
+# Notification daemon. Nothing else provides org.freedesktop.Notifications
+# under sway, so without this every notify-send is silently dropped.
+# dunst rather than mako because the DND toggle drives it through dunstctl
+# (~/bin/waybar-dnd), which mako has no equivalent of.
+exec --no-startup-id dunst
+
+# Clipboard history. wl-clipboard alone keeps only the current selection.
+#
+# Two watchers, one per type. cliphist needs an explicit `--type` filter per
+# wl-paste instance; a single unfiltered watcher stores the text/plain offer of
+# an image copy rather than the image, so images have to be watched separately.
+#
+# Images were deliberately excluded until 2026-09, on the grounds that a
+# screenshot can hold anything that was on screen. They are stored now because
+# the alternative was worse: an image survived only until the next copy, so
+# pasting a screenshot into anything meant retaking it. Both share one 750-item
+# store; `fuzzel-clipboard --wipe` clears the lot.
+exec --no-startup-id wl-paste --type text --watch cliphist store
+exec --no-startup-id wl-paste --type image --watch cliphist store
+
+# Automount removable media. GNOME did this via gvfs; nothing does it under
+# sway, so a USB stick would just sit there.
+exec --no-startup-id udiskie --automount --notify --no-tray
+
+# Display profiles on hotplug. Config in ~/.config/kanshi/config; the manual
+# $mod+y layouts still override it until the next plug event.
+exec --no-startup-id kanshi
+
+# Lid: drop the internal panel when docked, lock when not. See ~/bin/sway-lid.
+bindswitch --reload --locked lid:on exec ~/bin/sway-lid close
+bindswitch --reload --locked lid:off exec ~/bin/sway-lid open
+
+# Idle: lock after 10 min, screens off after 15, lock before sleep.
+exec --no-startup-id swayidle -w \
+        timeout 600 '~/bin/sway-lock' \
+        timeout 900 'swaymsg "output * power off"' \
+        resume 'swaymsg "output * power on"' \
+        before-sleep '~/bin/sway-lock'
+# Full path: `tresorit` is not on PATH, so the bare name failed silently at
+# every session start ("sh: 1: tresorit: not found" in the journal) and this
+# had not actually run since 2026-09-08. --hidden matches the autostart
+# .desktop - start to the tray, not to a window, since it is assigned to
+# workspace 8 below.
+exec --no-startup-id ~/.local/share/tresorit/tresorit --hidden
+
+# Surfshark had the same problem as tresorit above: its only launch path was
+# ~/.config/autostart/surfshark.desktop, and nothing in this session processes
+# XDG autostart (no dex, no gnome-session), so it simply never ran. That is
+# also why the bar's VPN module has always shown nothing - it detects the
+# tunnel interface, and there was never a tunnel because the client was not
+# running. Both .desktop files are deleted; this is now the only launch path.
+exec --no-startup-id /opt/Surfshark/surfshark
+# deskflow cannot inject input under sway (no RemoteDesktop portal on wlroots),
+# so waynergy replaces it as the keyboard/mouse-sharing client. It drives
+# wlr-virtual-pointer + virtual-keyboard directly and syncs the clipboard via
+# wl-clipboard. Config: ~/.config/waynergy/config.ini. See ~/DESKTOP.md.
+# PATH, not just the binary path: waynergy runs `wl-paste -w
+# waynergy-clip-update`, and wl-paste resolves that helper through PATH.
+# sway's PATH has no ~/.local/bin, so without this the helper is never
+# found ("Failed to spawn waynergy-clip-update") and clipboard changes
+# made here are never sent to the other machine.
+exec --no-startup-id env PATH="${HOME}/.local/bin:${PATH}" "${HOME}/.local/bin/waynergy"
+#exec --no-startup-id deskflow

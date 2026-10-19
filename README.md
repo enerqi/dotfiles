@@ -37,14 +37,33 @@ Then add local machine specific definitions as desired:
 
 ```
 .zshrc.local
-.profile  (graphical login environment variables)
+.profile  (graphical login environment variables - X11 only, see below)
 .xinitrc/.xsession (running graphical programs)
 .zprofile.local (login shells - rarely needed)
 ```
 
-- For programs started by the desktop manager and not the interactive shell process hierarachy, such as sublime-text, use `~/.profile` to setup the environment variables. `.xsessionrc` maybe a better approved way to do this.
 - `.zprofile` / `~/.zprofile.local`  shouldn't change the key bindings, aliases, functions or shell options but could set the PATH for non-interactive or login commandline programs.
-- `.xinitrc` (startx) / `.xsession` (xdm) run window manager independent programs after graphical login. Window manager specific scripts could also be used.
+
+**`~/.profile` is X11-only, and that matters on Wayland.** Under GDM+Xorg,
+`/etc/X11/Xsession` sourced `~/.profile`, so i3 and every child inherited
+whatever it exported - which is how `$HOME/bin` and `$HOME/.local/bin` used to
+reach everything. `gdm-wayland-session` does **not** do this: it runs the
+compositor directly as a PAM session child, so the environment is only what
+`pam_env` sets from `/etc/environment`. And zsh never reads `~/.profile` in any
+case - it has its own chain (`.zshenv` -> `.zprofile` (login) -> `.zshrc`).
+
+Consequence under sway: `~/.profile` sets nothing for anyone. PATH additions
+must go in `.zprofile` (this repo puts `$HOME/bin` and `$HOME/.local/bin`
+there; `.zshenv` sources it for non-login shells too, so every zsh gets them).
+Symptom when this is wrong: `.zshrc` dies with `command not found: zoxide` and
+`z`/`zi` never get defined - which looks like a plugin problem but is not.
+
+`~/.config/environment.d/*.conf` does not help here either: it is read by
+`systemd --user`, and sway runs in `session-N.scope`, not under
+`user@1000.service`. For programs sway launches directly (not via a shell) use
+an absolute path in the sway config - see [DESKTOP.md](./DESKTOP.md).
+
+- `.xinitrc` (startx) / `.xsession` (xdm) run window manager independent programs after graphical login. X11 only; nothing sources them under Wayland.
 
 ## NuShell Setup
 
@@ -57,12 +76,51 @@ Then add local machine specific definitions as desired:
   - `fc-list` to check font names used in `.config/i3/config` and `.config/alacritty/alacritty.toml` or with wezterm
     `wezterm ls-fonts --list-system`
 
-## Window Manager Setup
+## Desktop / Window Manager
 
-- install [i3 window manager](https://i3wm.org/downloads/) >= *v4.20*
-  - `i3wm i3lock-fancy i3blocks` (not `i3` meta package as we want the rust status bar)
-  - a copy of `i3status-rs` is already in `~/bin` but a recent version could be compiled with rust (`cargo install i3status-rs; cp ~/.cargo/bin/i3status-rs ~/bin`)
-- `apt install compton pulseaudio pavucontrol` (compositor, sound panel control, i3 volume control etc.)
+Sway (Wayland) on Ubuntu 26.04, which offers it as a session alongside GNOME.
+Full detail and the reasoning behind each choice: **[DESKTOP.md](./DESKTOP.md)**.
+Keyboard reference: **[KEYMAP.md](./KEYMAP.md)**.
+
+```sh
+apt install sway swayidle swaybg swaylock foot fuzzel waybar dunst \
+            wl-clipboard grim slurp udiskie wlogout gsimplecal \
+            brightnessctl playerctl pulseaudio-utils kanshi
+cargo install --force yazi-build   # file manager; DESKTOP.md says why not `cargo install yazi-fm`
+```
+
+That is the minimum for the keybindings to all work; DESKTOP.md has the full
+list, including the pickers' extras (cliphist, blueman, qalc, wf-recorder,
+wlsunset, hyprpicker, wtype).
+
+Log out and pick **Sway** on the login screen. Nothing in `~/.config/autostart/`
+runs in this session, so anything that must start with it needs an `exec` line
+in `~/.config/sway/config`.
+
+| | |
+| --- | --- |
+| **`Super`+`Backspace`** | command palette - everything is reachable from here, the rest are accelerators |
+| `Super`+`G` | terminal (wezterm) |
+| `Super`+`d` | app launcher |
+| `Super`+`Shift`+`e` | file manager (yazi) |
+| `Super`+`Shift`+`x` | power menu |
+
+What is where:
+
+| path | |
+| --- | --- |
+| `~/.config/sway/config` | the window manager, and every `exec` that starts with the session |
+| `~/.config/waybar/` | the bar: `config.jsonc` is structure, `style.css` is appearance |
+| `~/bin/fuzzel-*` | the palette and its pickers - Wi-Fi, audio, VPN, clipboard, screenshots |
+| `~/bin/waybar-*` | the bar modules that are not native - docker, VPN, DND, apt, keyboard |
+| `~/bin/sway-*` | lock, keybinding help, night light, outputs |
+
+Two things worth knowing before editing any of it:
+
+- `default_border` and `gaps` apply to **newly created** windows and workspaces.
+  A `swaymsg reload` looks like it did nothing; a fresh login is correct.
+- `~/.config/i3status-rust/` and the commented `bar {}` block in the sway config
+  are the rollback to swaybar. They are kept on purpose and nothing reads them.
 
 ## Assorted Development Tools
 
