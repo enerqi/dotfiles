@@ -126,21 +126,9 @@ end
 -- config.font = wezterm.font('JetBrains Mono', { weight = 'Bold', italic = true })
 config.font_size = 14
 
+-- Last path segment: nu windows /foo/bar/baz/ (trailing /), zsh /foo/bar/baz
 function dirname(path_str)
-    local rev = path_str:reverse()
-    if is_windows_os then
-        -- nu windows /foo/bar/baz/  (trailing /)
-        local start = rev:find("[/]")
-        local endoffset = string.find(rev, "[/]", start+1)
-        local rdir = rev:sub(start+1, endoffset-1)
-        return rdir:reverse()
-    else
-        -- zsh /foo/bar/baz
-        local start = 1
-        local endoffset = string.find(rev, "[/]", start+1)
-        local rdir = rev:sub(start, endoffset-1)
-        return rdir:reverse()
-    end
+    return (path_str:gsub('[/\\]+$', '')):match('([^/\\]+)$')
 end
 
 -- This function returns the suggested title for a tab.
@@ -155,11 +143,13 @@ function tab_title(tab_info)
     end
 
     local pane = tab_info.active_pane
+    -- nil when the shell hasn't reported a cwd (e.g. pane running claude directly)
     local cwd = pane.current_working_dir
-    local cwd_string = tostring(cwd)
-    local dirname = dirname(cwd_string)
-    if dirname and #dirname > 0 then
-        return dirname
+    if cwd then
+        local dir = dirname(cwd.file_path)
+        if dir and #dir > 0 then
+            return dir
+        end
     end
 
     -- Otherwise, use the title from the active pane
@@ -182,10 +172,10 @@ wezterm.on(
 
 wezterm.on('update-right-status', function(window, pane)
   local cwd_uri = pane:get_current_working_dir()
-  local cwd = cwd_uri.file_path
+  local cwd = cwd_uri and cwd_uri.file_path or ''
   local who = os.getenv('USER') or os.getenv('LOGNAME') or os.getenv('USERNAME')
 
-  local hostname = cwd_uri.host or wezterm.hostname()
+  local hostname = cwd_uri and cwd_uri.host or wezterm.hostname()
   local dot = hostname:find '[.]'
   if dot then
     hostname = hostname:sub(1, dot - 1)

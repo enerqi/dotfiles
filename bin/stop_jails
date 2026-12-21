@@ -1,9 +1,6 @@
 #!/usr/local/bin/zsh
-for j in `running_jails`
-do
-echo $j
-sudo warden stop $j
-echo
-
+for j in $(running_jails); do
+    echo $j
+    sudo service jail stop $j
+    echo
 done
-

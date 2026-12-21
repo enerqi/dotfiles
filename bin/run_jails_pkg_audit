@@ -1,9 +1,6 @@
 #!/usr/local/bin/zsh
-for j in `running_jails`
-do
-echo $j
-sudo warden chroot $j 'pkg audit -q'
-echo
-
+for j in $(running_jails); do
+    echo $j
+    sudo pkg -j $j audit -qF
+    echo
 done
-

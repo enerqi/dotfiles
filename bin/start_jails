@@ -1,7 +1,6 @@
 #!/usr/local/bin/zsh
-
-for j in {bittorrent,sandbox,shares} do
-    sudo warden start $j
-
-
-
+# Boot-time jails come from jail_list in rc.conf; this also starts sandbox
+for j in bittorrent sandbox shares; do
+    echo $j
+    sudo service jail start $j
+done

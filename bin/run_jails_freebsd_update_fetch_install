@@ -1,10 +1,8 @@
 #!/usr/local/bin/zsh
-for j in `running_jails`
-do
-echo ''
-echo $j
-sudo warden chroot $j 'freebsd-update fetch --not-running-from-cron'
-sudo warden chroot $j 'freebsd-update install'
-echo ''
+# Jails share the host kernel: this updates each jail's userland only
+for j in $(running_jails); do
+    echo
+    echo $j
+    sudo freebsd-update -j $j fetch install
+    echo
 done
-

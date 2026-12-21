@@ -1,7 +1,3 @@
 #!/usr/local/bin/zsh
-
-sudo warden chroot bittorrent 'service transmission restart'
-sudo warden chroot shares 'service samba restart'
-
-
-
+sudo service -j bittorrent transmission restart
+sudo service -j shares samba_server restart
