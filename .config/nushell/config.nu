@@ -24,6 +24,11 @@ $env.config.cursor_shape = {
 }
 $env.config.buffer_editor = ["subl", "-w"]   # or "code", "hx", "nvim", etc.
 
+# Report cwd to the terminal via OSC 7 (nu defaults this off on Windows, using OSC 9;9 instead).
+# Without it wezterm falls back to probing the shell process for its cwd on every tab-title /
+# right-status update, which made input laggy.
+$env.config.shell_integration.osc7 = true
+
 # === Prompt: Starship (via autoload) ===
 # The actual prompt logic is in autoload/starship.nu
 
